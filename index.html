@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Segelanzeige">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Segelanzeige</title>
+<style>
+  :root { --bg:#000; --fg:#fff; --dim:#8a8a8a; --line:#222; --accent:#4fc3f7; --warn:#ffb300; --bad:#ff5252; }
+  body.night { --bg:#000; --fg:#ff2a2a; --dim:#8a1a1a; --line:#2a0000; --accent:#ff2a2a; --warn:#ff2a2a; --bad:#ff2a2a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:-apple-system,"SF Pro Display",system-ui,sans-serif; -webkit-user-select:none; user-select:none; }
+  body { display:flex; flex-direction:column; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .status { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; font-size:15px; color:var(--dim); border-bottom:1px solid var(--line); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; vertical-align:middle; }
+  .dot.ok { background:#43a047; } .dot.mid { background:var(--warn); }
+  body.night .dot.ok { background:#ff2a2a; }
+  main { flex:1; display:grid; grid-template-rows:1.6fr 1.3fr 1fr; }
+  .cell { border-bottom:1px solid var(--line); display:flex; flex-direction:column; justify-content:center; align-items:center; padding:4px 10px; min-height:0; }
+  .label { font-size:15px; letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
+  .big { font-variant-numeric:tabular-nums; font-weight:700; line-height:1; }
+  #sog { font-size:min(30vw,22vh); }
+  #cog { font-size:min(22vw,16vh); }
+  .unit { font-size:20px; color:var(--dim); margin-top:4px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; width:100%; height:100%; }
+  .row .cell { border-bottom:none; }
+  .row .cell + .cell { border-left:1px solid var(--line); }
+  .mid-num { font-size:min(11vw,7vh); font-weight:700; font-variant-numeric:tabular-nums; }
+  .pos { font-size:min(6.2vw,3.6vh); font-variant-numeric:tabular-nums; text-align:center; line-height:1.35; padding:6px; }
+  .bar { display:flex; gap:8px; padding:10px 12px 12px; }
+  button { flex:1; font-size:16px; padding:14px 6px; border-radius:12px; border:1px solid var(--line);
+    background:#111; color:var(--fg); font-family:inherit; }
+  body.night button { background:#100000; }
+  .msg { text-align:center; color:var(--warn); font-size:15px; padding:0 12px 4px; min-height:20px; }
+  #start { position:fixed; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:30px; text-align:center; z-index:5; }
+  #start h1 { margin:0; font-size:30px; }
+  #start p { margin:0; color:var(--dim); font-size:16px; line-height:1.45; max-width:420px; }
+  #start button { flex:none; width:80%; max-width:320px; font-size:20px; background:var(--accent); color:#000; border:none; }
+  .foot { text-align:center; font-size:11px; color:var(--dim); padding-bottom:4px; }
+</style>
+</head>
+<body>
+<div id="start">
+  <h1>Segelanzeige</h1>
+  <p>Zeigt Fahrt und Kurs über Grund aus dem GPS des iPhones. Funktioniert offline.<br>Nur als Hilfsanzeige – ersetzt keine Seekarte und keinen Plotter.</p>
+  <button id="go">GPS starten</button>
+</div>
+
+<div class="status">
+  <span><span class="dot" id="dot"></span><span id="acc">kein GPS</span></span>
+  <span id="clock">--:--</span>
+</div>
+
+<main>
+  <div class="cell">
+    <div class="label">Fahrt über Grund</div>
+    <div class="big" id="sog">--.-</div>
+    <div class="unit">kn</div>
+  </div>
+  <div class="cell">
+    <div class="label">Kurs über Grund</div>
+    <div class="big" id="cog">---°</div>
+  </div>
+  <div class="cell" style="padding:0">
+    <div class="row">
+      <div class="cell">
+        <div class="label">Strecke</div>
+        <div class="mid-num" id="dist">0.00</div>
+        <div class="unit">sm</div>
+      </div>
+      <div class="cell">
+        <div class="label">Max</div>
+        <div class="mid-num" id="max">0.0</div>
+        <div class="unit">kn</div>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="pos" id="pos">--° --.---' N<br>--° --.---' E</div>
+<div class="msg" id="msg"></div>
+<div class="bar">
+  <button id="night">Nacht</button>
+  <button id="reset">Strecke 0</button>
+</div>
+<div class="foot">Hilfsanzeige · keine Navigationsgrundlage</div>
+
+<script>
+(function () {
+  "use strict";
+  var MS_TO_KN = 1.943844;
+  var R_NM = 3440.065;
+  var MIN_COG_KN = 0.7;   // darunter ist der GPS-Kurs unzuverlässig
+  var ALPHA = 0.35;       // Glättung der Fahrt
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = load() || { dist: 0, max: 0 };
+  var sogS = null, cogS = null, last = null, lastTrip = null, watchId = null, wakeLock = null, lastFix = 0;
+
+  function load() { try { return JSON.parse(localStorage.getItem("segelanzeige")); } catch (e) { return null; } }
+  function save() { try { localStorage.setItem("segelanzeige", JSON.stringify(state)); } catch (e) {} }
+  // Lichtmodus: "auto" (nach Sonnenstand), "day" oder "night"
+  var mode = "auto", lastLat = null, lastLon = null;
+  try { mode = localStorage.getItem("segelanzeige-mode") || "auto"; } catch (e) {}
+  var MODE_LABEL = { auto: "Licht: Auto", day: "Licht: Tag", night: "Licht: Nacht" };
+
+  // Sonnenhöhe in Grad (Näherung, genau auf etwa ±1°)
+  function sunAltitude(lat, lon, date) {
+    var d = date.getTime() / 86400000 - 10957.5;            // Tage seit J2000
+    var g = rad(357.529 + 0.98560028 * d);
+    var q = 280.459 + 0.98564736 * d;
+    var L = rad(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g));
+    var e = rad(23.439 - 0.00000036 * d);
+    var dec = Math.asin(Math.sin(e) * Math.sin(L));
+    var ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+    var gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+    var ha = rad(gmst * 15 + lon) - ra;
+    return Math.asin(Math.sin(rad(lat)) * Math.sin(dec) +
+                     Math.cos(rad(lat)) * Math.cos(dec) * Math.cos(ha)) * 180 / Math.PI;
+  }
+  function applyLight() {
+    var night;
+    if (mode === "night") night = true;
+    else if (mode === "day") night = false;
+    else if (lastLat === null) night = document.body.classList.contains("night");
+    else {
+      var alt = sunAltitude(lastLat, lastLon, new Date());
+      // Nacht ab Sonne 4° unter dem Horizont, Tag ab 2° darunter (verhindert Flackern)
+      if (alt < -4) night = true;
+      else if (alt > -2) night = false;
+      else night = document.body.classList.contains("night");
+    }
+    document.body.classList.toggle("night", night);
+    $("night").textContent = MODE_LABEL[mode] || MODE_LABEL.auto;
+  }
+  try { lastLat = parseFloat(localStorage.getItem("segelanzeige-lat")); lastLon = parseFloat(localStorage.getItem("segelanzeige-lon"));
+        if (isNaN(lastLat) || isNaN(lastLon)) { lastLat = null; lastLon = null; } } catch (e) {}
+
+  function rad(d) { return d * Math.PI / 180; }
+  function distNm(a, b) {
+    var dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R_NM * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function bearing(a, b) {
+    var y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+    var x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) -
+            Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  function smoothAngle(prev, next) {
+    if (prev === null) return next;
+    var diff = ((next - prev + 540) % 360) - 180;
+    return (prev + ALPHA * diff + 360) % 360;
+  }
+  function ddm(v, pos, neg) {
+    var h = v >= 0 ? pos : neg; v = Math.abs(v);
+    var d = Math.floor(v), m = (v - d) * 60;
+    if (m >= 59.9995) { d += 1; m = 0; }
+    return d + "° " + (m < 10 ? "0" : "") + m.toFixed(3) + "' " + h;
+  }
+
+  function render() {
+    $("dist").textContent = state.dist.toFixed(2);
+    $("max").textContent = state.max.toFixed(1);
+  }
+
+  function onPos(p) {
+    var c = p.coords, now = p.timestamp || Date.now();
+    var cur = { lat: c.latitude, lon: c.longitude, t: now, acc: c.accuracy };
+    lastFix = Date.now();
+
+    // Fahrt: bevorzugt GPS-Doppler-Wert, sonst aus Positionen berechnet
+    var kn = null;
+    if (c.speed !== null && c.speed >= 0 && !isNaN(c.speed)) kn = c.speed * MS_TO_KN;
+    else if (last && now > last.t) kn = distNm(last, cur) / ((now - last.t) / 3600000);
+    if (kn !== null && kn < 60) sogS = sogS === null ? kn : sogS + ALPHA * (kn - sogS);
+
+    // Kurs
+    var hd = null;
+    if (c.heading !== null && !isNaN(c.heading) && c.heading >= 0) hd = c.heading;
+    else if (last && distNm(last, cur) * 1852 > Math.max(5, cur.acc)) hd = bearing(last, cur);
+    if (hd !== null && sogS !== null && sogS >= MIN_COG_KN) cogS = smoothAngle(cogS, hd);
+    if (sogS !== null && sogS < MIN_COG_KN) cogS = null;
+
+    // Strecke: nur zählen, wenn die Bewegung größer als die Ungenauigkeit ist
+    if (cur.acc <= 50) {
+      if (!lastTrip) lastTrip = cur;
+      var d = distNm(lastTrip, cur);
+      if (d * 1852 > Math.max(10, cur.acc * 1.5)) {
+        if (d < 1) state.dist += d;   // Sprünge > 1 sm ignorieren
+        lastTrip = cur;
+      }
+    }
+    if (sogS !== null && sogS > state.max && cur.acc <= 30) state.max = sogS;
+    last = cur;
+    save();
+    lastLat = c.latitude; lastLon = c.longitude;
+    try { localStorage.setItem("segelanzeige-lat", lastLat); localStorage.setItem("segelanzeige-lon", lastLon); } catch (e) {}
+    applyLight();
+
+    $("sog").textContent = sogS === null ? "--.-" : sogS.toFixed(1);
+    $("cog").textContent = cogS === null ? "---°" : String(Math.round(cogS) % 360).padStart(3, "0") + "°";
+    $("pos").innerHTML = ddm(c.latitude, "N", "S") + "<br>" + ddm(c.longitude, "E", "W");
+    $("acc").textContent = "± " + Math.round(c.accuracy) + " m";
+    $("dot").className = "dot " + (c.accuracy <= 15 ? "ok" : c.accuracy <= 50 ? "mid" : "");
+    $("msg").textContent = "";
+    render();
+  }
+
+  function onErr(e) {
+    var t = { 1: "Standortzugriff verweigert – in den iPhone-Einstellungen erlauben.", 2: "Kein GPS-Signal.", 3: "GPS antwortet nicht …" };
+    $("msg").textContent = t[e.code] || "GPS-Fehler";
+  }
+
+  function start() {
+    $("start").style.display = "none";
+    if (!("geolocation" in navigator)) { $("msg").textContent = "Dieses Gerät bietet kein GPS im Browser."; return; }
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    keepAwake();
+  }
+
+  function keepAwake() {
+    if (!("wakeLock" in navigator)) return;
+    try {
+      navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; }).catch(function () {});
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && watchId !== null) { keepAwake(); start(); }
+  });
+
+  setInterval(function () {
+    var d = new Date();
+    $("clock").textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    if (watchId !== null && lastFix && Date.now() - lastFix > 15000) {
+      $("dot").className = "dot"; $("msg").textContent = "Seit " + Math.round((Date.now() - lastFix) / 1000) + " s kein neuer Fix";
+    }
+  }, 1000);
+
+  $("go").addEventListener("click", start);
+  $("night").addEventListener("click", function () {
+    mode = mode === "auto" ? "night" : mode === "night" ? "day" : "auto";
+    try { localStorage.setItem("segelanzeige-mode", mode); } catch (e) {}
+    applyLight();
+  });
+  setInterval(applyLight, 60000);
+  var resetArmed = 0;
+  $("reset").addEventListener("click", function () {
+    if (Date.now() - resetArmed < 3000) {
+      state = { dist: 0, max: 0 }; lastTrip = null; save(); render();
+      $("reset").textContent = "Strecke 0"; resetArmed = 0;
+    } else {
+      resetArmed = Date.now(); $("reset").textContent = "Nochmal tippen";
+      setTimeout(function () { $("reset").textContent = "Strecke 0"; }, 3000);
+    }
+  });
+
+  render();
+  applyLight();
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
