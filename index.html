@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Segelanzeige</title>
 <style>
-  :root { --bg:#000; --fg:#fff; --dim:#8a8a8a; --line:#222; --accent:#4fc3f7; --warn:#ffb300; --bad:#ff5252; }
-  body.night { --bg:#000; --fg:#ff2a2a; --dim:#8a1a1a; --line:#2a0000; --accent:#ff2a2a; --warn:#ff2a2a; --bad:#ff2a2a; }
+  :root { --bg:#000; --fg:#fff; --dim:#8a8a8a; --line:#222; --accent:#4fc3f7; --warn:#ffb300; --bad:#ff5252; --panel:#111; }
+  body.night { --bg:#000; --fg:#ff2a2a; --dim:#8a1a1a; --line:#2a0000; --accent:#ff2a2a; --warn:#ff2a2a; --bad:#ff2a2a; --panel:#100000; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
     font-family:-apple-system,"SF Pro Display",system-ui,sans-serif; -webkit-user-select:none; user-select:none; }
@@ -22,28 +22,60 @@
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; vertical-align:middle; }
   .dot.ok { background:#43a047; } .dot.mid { background:var(--warn); }
   body.night .dot.ok { background:#ff2a2a; }
-  main { flex:1; display:grid; grid-template-rows:1.6fr 1.3fr 1fr; }
-  .cell { border-bottom:1px solid var(--line); display:flex; flex-direction:column; justify-content:center; align-items:center; padding:4px 10px; min-height:0; }
+  main { flex:1; display:grid; grid-template-rows:1.6fr 1.3fr 1fr; min-height:0; }
+  body.haswp main { grid-template-rows:1.25fr 1fr 1.15fr 0.85fr; }
+  .cell { border-bottom:1px solid var(--line); display:flex; flex-direction:column; justify-content:center; align-items:center; padding:4px 10px; min-height:0; overflow:hidden; }
   .label { font-size:15px; letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
   .big { font-variant-numeric:tabular-nums; font-weight:700; line-height:1; }
   #sog { font-size:min(30vw,22vh); }
   #cog { font-size:min(22vw,16vh); }
+  body.haswp #sog { font-size:min(24vw,12vh); }
+  body.haswp #cog { font-size:min(17vw,9vh); }
   .unit { font-size:20px; color:var(--dim); margin-top:4px; }
   .row { display:grid; grid-template-columns:1fr 1fr; width:100%; height:100%; }
-  .row .cell { border-bottom:none; }
-  .row .cell + .cell { border-left:1px solid var(--line); }
+  .row3 { display:grid; grid-template-columns:1.2fr 1fr 1fr; width:100%; flex:1; min-height:0; }
+  .rowb { grid-template-columns:1fr 1fr 1fr; height:100%; }
+  .row .cell, .row3 .cell { border-bottom:none; }
+  .row .cell + .cell, .row3 .cell + .cell { border-left:1px solid var(--line); }
   .mid-num { font-size:min(11vw,7vh); font-weight:700; font-variant-numeric:tabular-nums; }
+  #wpcell { display:none; padding:0; }
+  body.haswp #wpcell { display:flex; }
+  .mid-num { white-space:nowrap; }
+  .row3 .mid-num { font-size:min(9vw,5.5vh); }
+  .row3 #wpbrg { font-size:min(11vw,6.5vh); }
+  .row3 .label { font-size:13px; letter-spacing:.08em; }
+  .row3 .unit { font-size:16px; }
+  .wpline { width:100%; text-align:center; font-size:15px; color:var(--dim); padding:4px 10px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wpline b { color:var(--fg); font-weight:600; }
   .pos { font-size:min(6.2vw,3.6vh); font-variant-numeric:tabular-nums; text-align:center; line-height:1.35; padding:6px; }
   .bar { display:flex; gap:8px; padding:10px 12px 12px; }
   button { flex:1; font-size:16px; padding:14px 6px; border-radius:12px; border:1px solid var(--line);
-    background:#111; color:var(--fg); font-family:inherit; }
-  body.night button { background:#100000; }
+    background:var(--panel); color:var(--fg); font-family:inherit; }
   .msg { text-align:center; color:var(--warn); font-size:15px; padding:0 12px 4px; min-height:20px; }
   #start { position:fixed; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:30px; text-align:center; z-index:5; }
   #start h1 { margin:0; font-size:30px; }
   #start p { margin:0; color:var(--dim); font-size:16px; line-height:1.45; max-width:420px; }
   #start button { flex:none; width:80%; max-width:320px; font-size:20px; background:var(--accent); color:#000; border:none; }
   .foot { text-align:center; font-size:11px; color:var(--dim); padding-bottom:4px; }
+
+  /* Wegpunkt-Dialog */
+  #wp { position:fixed; inset:0; background:var(--bg); z-index:10; display:none; flex-direction:column;
+        padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 10px); gap:10px; overflow-y:auto; }
+  #wp.open { display:flex; }
+  #wp h2 { margin:0; font-size:22px; }
+  #wp .hint { color:var(--dim); font-size:14px; line-height:1.4; }
+  #wp input { width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid var(--line);
+              background:var(--panel); color:var(--fg); font-family:inherit; -webkit-user-select:text; user-select:text; }
+  #wp .btns { display:flex; gap:8px; }
+  #wp .btns button { padding:12px 6px; }
+  #results { display:flex; flex-direction:column; gap:6px; }
+  #results button { text-align:left; font-size:15px; padding:10px 12px; line-height:1.3; }
+  #map { width:100%; height:42vh; min-height:220px; border-radius:10px; border:1px solid var(--line); display:none; background:#222; }
+  #pend { display:none; border:1px solid var(--accent); border-radius:10px; padding:10px 12px; font-size:15px; line-height:1.4; }
+  #pend .btns { margin-top:8px; }
+  #pend button.go { background:var(--accent); color:#000; border:none; font-weight:600; }
+  #wpmsg { color:var(--warn); font-size:14px; min-height:18px; }
+  body.night .leaflet-container { filter:brightness(.55) sepia(1) hue-rotate(-50deg) saturate(4); }
 </style>
 </head>
 <body>
@@ -68,15 +100,39 @@
     <div class="label">Kurs über Grund</div>
     <div class="big" id="cog">---°</div>
   </div>
+  <div class="cell" id="wpcell">
+    <div class="row3">
+      <div class="cell">
+        <div class="label">Peilung</div>
+        <div class="mid-num" id="wpbrg">---°</div>
+      </div>
+      <div class="cell">
+        <div class="label">Distanz</div>
+        <div class="mid-num" id="wpdist">--</div>
+        <div class="unit">sm</div>
+      </div>
+      <div class="cell">
+        <div class="label">Dauer</div>
+        <div class="mid-num" id="wpeta">--:--</div>
+        <div class="unit">h:min</div>
+      </div>
+    </div>
+    <div class="wpline" id="wpline">Ziel</div>
+  </div>
   <div class="cell" style="padding:0">
-    <div class="row">
+    <div class="row3 rowb">
       <div class="cell">
         <div class="label">Strecke</div>
         <div class="mid-num" id="dist">0.00</div>
         <div class="unit">sm</div>
       </div>
       <div class="cell">
-        <div class="label">Max</div>
+        <div class="label">Max heute</div>
+        <div class="mid-num" id="maxday">0.0</div>
+        <div class="unit">kn</div>
+      </div>
+      <div class="cell">
+        <div class="label">Max gesamt</div>
         <div class="mid-num" id="max">0.0</div>
         <div class="unit">kn</div>
       </div>
@@ -86,10 +142,44 @@
 <div class="pos" id="pos">--° --.---' N<br>--° --.---' E</div>
 <div class="msg" id="msg"></div>
 <div class="bar">
-  <button id="night">Nacht</button>
+  <button id="night">Licht: Auto</button>
+  <button id="wpbtn">Ziel</button>
   <button id="reset">Strecke 0</button>
 </div>
 <div class="foot">Hilfsanzeige · keine Navigationsgrundlage</div>
+
+<div id="wp">
+  <h2>Ziel / Wegpunkt</h2>
+  <div class="hint">Hafen oder Ort suchen oder Koordinaten eingeben, z.&nbsp;B. <b>54 30.5 N 10 12.3 E</b> oder <b>54.508, 10.205</b>. Ein gesetztes Ziel bleibt auch offline gespeichert.</div>
+  <input id="q" type="text" inputmode="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Hafen, Ort oder Koordinaten">
+  <div class="btns">
+    <button id="qgo">Suchen</button>
+    <button id="mapbtn">Karte</button>
+    <button id="here">Hier merken</button>
+  </div>
+  <div id="wpmsg"></div>
+  <div id="results"></div>
+  <div id="map"></div>
+  <div id="pend">
+    <div id="pendtxt"></div>
+    <div class="btns">
+      <button class="go" id="pendok">Als Ziel setzen</button>
+      <button id="pendno">Verwerfen</button>
+    </div>
+  </div>
+  <div class="hint" id="gazinfo"></div>
+  <div class="btns">
+    <button id="gazload">Hafenliste laden</button>
+  </div>
+  <div class="btns">
+    <button id="maxclear">Max gesamt auf 0</button>
+  </div>
+  <div class="btns">
+    <button id="wpclear">Ziel löschen</button>
+    <button id="wpclose">Schließen</button>
+  </div>
+  <div class="hint">Peilung und Kurs sind rechtweisend (GPS), ohne Missweisung. Karte: © OpenStreetMap-Mitwirkende, Seezeichen © OpenSeaMap – nicht zur Navigation.</div>
+</div>
 
 <script>
 (function () {
@@ -100,12 +190,24 @@
   var ALPHA = 0.35;       // Glättung der Fahrt
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = load() || { dist: 0, max: 0 };
+  var state = load("segelanzeige") || { dist: 0, max: 0 };
+  // Tages-Höchstfahrt beginnt jeden Kalendertag (Ortszeit des iPhones) neu
+  function today() { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+  function rollDay() {
+    if (state.day !== today()) { state.day = today(); state.maxDay = 0; return true; }
+    return false;
+  }
+  if (typeof state.maxDay !== "number") state.maxDay = 0;
+  rollDay();
   var sogS = null, cogS = null, last = null, lastTrip = null, watchId = null, wakeLock = null, lastFix = 0;
+  var wp = load("segelanzeige-wp");   // { name, lat, lon }
+  var startedAt = 0, pending = null, map = null, mapWp = null, mapMe = null, mapPend = null;
 
-  function load() { try { return JSON.parse(localStorage.getItem("segelanzeige")); } catch (e) { return null; } }
-  function save() { try { localStorage.setItem("segelanzeige", JSON.stringify(state)); } catch (e) {} }
-  // Lichtmodus: "auto" (nach Sonnenstand), "day" oder "night"
+  function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function save() { store("segelanzeige", state); }
+
+  // ---------- Lichtmodus: "auto" (nach Sonnenstand), "day" oder "night" ----------
   var mode = "auto", lastLat = null, lastLon = null;
   try { mode = localStorage.getItem("segelanzeige-mode") || "auto"; } catch (e) {}
   var MODE_LABEL = { auto: "Licht: Auto", day: "Licht: Tag", night: "Licht: Nacht" };
@@ -142,6 +244,7 @@
   try { lastLat = parseFloat(localStorage.getItem("segelanzeige-lat")); lastLon = parseFloat(localStorage.getItem("segelanzeige-lon"));
         if (isNaN(lastLat) || isNaN(lastLon)) { lastLat = null; lastLon = null; } } catch (e) {}
 
+  // ---------- Geometrie ----------
   function rad(d) { return d * Math.PI / 180; }
   function distNm(a, b) {
     var dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
@@ -160,18 +263,85 @@
     var diff = ((next - prev + 540) % 360) - 180;
     return (prev + ALPHA * diff + 360) % 360;
   }
-  function ddm(v, pos, neg) {
+  function ddm(v, pos, neg, degDigits) {
     var h = v >= 0 ? pos : neg; v = Math.abs(v);
     var d = Math.floor(v), m = (v - d) * 60;
     if (m >= 59.9995) { d += 1; m = 0; }
-    return d + "° " + (m < 10 ? "0" : "") + m.toFixed(3) + "' " + h;
+    var ds = String(d); while (degDigits && ds.length < degDigits) ds = "0" + ds;
+    return ds + "° " + (m < 10 ? "0" : "") + m.toFixed(3) + "' " + h;
+  }
+  function deg3(v) { return String(Math.round(v) % 360).padStart(3, "0") + "°"; }
+
+  // Koordinaten-Eingabe lesen: "54.508, 10.205" · "54 30.5 N 10 12.3 E" · "N 54°30,5' E 010°12,3'" · "54 30 30 N 10 12 18 O"
+  function parseCoords(s) {
+    if (!s) return null;
+    var t = s.trim().toUpperCase();
+    var num = "(\\d+(?:[.,]\\d+)?)";
+    var m = t.match(new RegExp("^(-?\\d+(?:[.,]\\d+)?)\\s*[,;\\s]\\s*(-?\\d+(?:[.,]\\d+)?)$"));
+    var lat, lon;
+    var f = function (x) { return x === undefined ? 0 : parseFloat(x.replace(",", ".")); };
+    if (m) {
+      lat = f(m[1]); lon = f(m[2]);
+    } else {
+      t = t.replace(/[°'′"″]/g, " ").replace(/\s+/g, " ").trim();
+      var nums = num + "(?:\\s+" + num + ")?(?:\\s+" + num + ")?";
+      var h1, h2, a, b;
+      // Himmelsrichtung vorn ("N 54 30.5 E 10 12.3") oder hinten ("54 30.5 N 10 12.3 E")
+      m = t.match(new RegExp("^([NSEWO])\\s*" + nums + "\\s*[,;]?\\s*([NSEWO])\\s*" + nums + "$"));
+      if (m) { h1 = m[1]; a = [m[2], m[3], m[4]]; h2 = m[5]; b = [m[6], m[7], m[8]]; }
+      else {
+        m = t.match(new RegExp("^" + nums + "\\s*([NSEWO])\\s*[,;]?\\s*" + nums + "\\s*([NSEWO])$"));
+        if (!m) return null;                             // ohne Himmelsrichtungen nur Dezimalformat
+        a = [m[1], m[2], m[3]]; h1 = m[4]; b = [m[5], m[6], m[7]]; h2 = m[8];
+      }
+      a = f(a[0]) + f(a[1]) / 60 + f(a[2]) / 3600;
+      b = f(b[0]) + f(b[1]) / 60 + f(b[2]) / 3600;
+      if (h1 === "O") h1 = "E"; if (h2 === "O") h2 = "E";
+      if ("NS".indexOf(h1) >= 0 && "EW".indexOf(h2) >= 0) { lat = h1 === "S" ? -a : a; lon = h2 === "W" ? -b : b; }
+      else if ("EW".indexOf(h1) >= 0 && "NS".indexOf(h2) >= 0) { lon = h1 === "W" ? -a : a; lat = h2 === "S" ? -b : b; }
+      else return null;
+    }
+    if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { lat: lat, lon: lon };
   }
 
   function render() {
     $("dist").textContent = state.dist.toFixed(2);
     $("max").textContent = state.max.toFixed(1);
+    $("maxday").textContent = state.maxDay.toFixed(1);
   }
 
+  // ---------- Wegpunkt-Anzeige ----------
+  function updateWp() {
+    document.body.classList.toggle("haswp", !!wp);
+    if (!wp) return;
+    var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+    var line = "Ziel: <b>" + escapeHtml(wp.name || "Wegpunkt") + "</b>";
+    if (!me) {
+      $("wpbrg").textContent = "---°"; $("wpdist").textContent = "--"; $("wpeta").textContent = "--:--";
+      $("wpline").innerHTML = line; return;
+    }
+    var brg = bearing(me, wp), dist = distNm(me, wp);
+    $("wpbrg").textContent = deg3(brg);
+    $("wpdist").textContent = dist < 10 ? dist.toFixed(2) : dist < 100 ? dist.toFixed(1) : dist.toFixed(0);
+    // Dauer über die Fahrt in Richtung Ziel (VMG), nicht über die reine Fahrt
+    var eta = "--:--";
+    if (sogS !== null && cogS !== null) {
+      var vmg = sogS * Math.cos(rad(brg - cogS));
+      if (vmg > 0.3) {
+        var min = Math.round(dist / vmg * 60);
+        if (min < 6000) eta = Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
+      }
+      var diff = ((brg - cogS + 540) % 360) - 180;
+      if (dist * 1852 > 30) line += " · " + (Math.abs(diff) < 3 ? "liegt an" : Math.round(Math.abs(diff)) + "° " + (diff > 0 ? "Stb" : "Bb"));
+    }
+    if (dist * 1852 <= 30) line += " · erreicht";
+    $("wpeta").textContent = eta;
+    $("wpline").innerHTML = line;
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  // ---------- GPS ----------
   function onPos(p) {
     var c = p.coords, now = p.timestamp || Date.now();
     var cur = { lat: c.latitude, lon: c.longitude, t: now, acc: c.accuracy };
@@ -199,7 +369,11 @@
         lastTrip = cur;
       }
     }
-    if (sogS !== null && sogS > state.max && cur.acc <= 30) state.max = sogS;
+    rollDay();
+    if (sogS !== null && cur.acc <= 30 && Date.now() - startedAt > 10000) {   // erste 10 s nach dem Start ignorieren
+      if (sogS > state.max) state.max = sogS;
+      if (sogS > state.maxDay) state.maxDay = sogS;
+    }
     last = cur;
     save();
     lastLat = c.latitude; lastLon = c.longitude;
@@ -207,12 +381,14 @@
     applyLight();
 
     $("sog").textContent = sogS === null ? "--.-" : sogS.toFixed(1);
-    $("cog").textContent = cogS === null ? "---°" : String(Math.round(cogS) % 360).padStart(3, "0") + "°";
+    $("cog").textContent = cogS === null ? "---°" : deg3(cogS);
     $("pos").innerHTML = ddm(c.latitude, "N", "S") + "<br>" + ddm(c.longitude, "E", "W");
     $("acc").textContent = "± " + Math.round(c.accuracy) + " m";
     $("dot").className = "dot " + (c.accuracy <= 15 ? "ok" : c.accuracy <= 50 ? "mid" : "");
     $("msg").textContent = "";
     render();
+    updateWp();
+    if (mapMe) mapMe.setLatLng([cur.lat, cur.lon]);
   }
 
   function onErr(e) {
@@ -224,6 +400,7 @@
     $("start").style.display = "none";
     if (!("geolocation" in navigator)) { $("msg").textContent = "Dieses Gerät bietet kein GPS im Browser."; return; }
     if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    startedAt = Date.now();
     watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     keepAwake();
   }
@@ -246,6 +423,246 @@
     }
   }, 1000);
 
+  // ---------- Wegpunkt-Dialog ----------
+  function wpMsg(t) { $("wpmsg").textContent = t || ""; }
+  function openWp() {
+    $("wp").classList.add("open"); wpMsg(""); $("results").innerHTML = "";
+    if (map) setTimeout(function () { map.invalidateSize(); }, 50);
+  }
+  function closeWp() { $("wp").classList.remove("open"); $("q").blur(); }
+  function setPending(lat, lon, name) {
+    pending = { lat: lat, lon: lon, name: name };
+    var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+    var extra = me ? "<br>Von hier: " + deg3(bearing(me, pending)) + ", " + distNm(me, pending).toFixed(1) + " sm" : "";
+    $("pendtxt").innerHTML = "<b>" + escapeHtml(name) + "</b><br>" + ddm(lat, "N", "S", 2) + "  " + ddm(lon, "E", "W", 3) + extra;
+    $("pend").style.display = "block";
+    if (map && window.L) {
+      if (!mapPend) mapPend = L.circleMarker([lat, lon], { radius: 9, color: "#ffb300", weight: 3, fillOpacity: 0.3 }).addTo(map);
+      else mapPend.setLatLng([lat, lon]);
+    }
+  }
+  function acceptPending() {
+    if (!pending) return;
+    var name = pending.name;
+    if (name === "Kartenpunkt" || name === "Koordinaten") {
+      var n = prompt("Name für das Ziel (optional):", "");
+      if (n && n.trim()) name = n.trim();
+    }
+    wp = { lat: pending.lat, lon: pending.lon, name: name };
+    store("segelanzeige-wp", wp);
+    pending = null; $("pend").style.display = "none";
+    if (mapPend && map) { map.removeLayer(mapPend); mapPend = null; }
+    drawWpOnMap();
+    updateWp(); closeWp();
+  }
+
+  // ---------- Offline-Hafenliste (westliche und südliche Ostsee, aus OpenStreetMap) ----------
+  // Gebiet: 53,3–56,5° N, 8,5–15,3° E (Flensburg bis Bornholm, Øresund bis Oderhaff)
+  var GAZ_BBOX = "53.3,8.5,56.5,15.3";
+  var GAZ_TYPES = { m: "Marina", h: "Hafen", a: "Ankerplatz", i: "Insel", s: "Ort" };
+  var gaz = load("segelanzeige-gaz");   // { date, items: [[name, lat, lon, typ], …] }
+  function gazInfo() {
+    $("gazinfo").textContent = gaz && gaz.items ?
+      "Offline-Hafenliste: " + gaz.items.length + " Einträge, Stand " + new Date(gaz.date).toLocaleDateString("de-DE") + "." :
+      "Für die Suche ohne Internet einmal die Hafenliste laden (westliche und südliche Ostsee, etwa 1 Minute).";
+    $("gazload").textContent = gaz ? "Hafenliste aktualisieren" : "Hafenliste laden";
+  }
+  function norm(s) {
+    return String(s).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .replace(/å/g, "aa").replace(/ø/g, "oe").replace(/æ/g, "ae")
+      .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function gazLoad() {
+    if (!navigator.onLine) { wpMsg("Zum Laden der Hafenliste wird Internet gebraucht."); return; }
+    wpMsg("Hafenliste wird geladen … (bis zu 1–2 Minuten)");
+    $("gazload").disabled = true;
+    var q = "[out:json][timeout:90];(" +
+      "nwr[\"leisure\"=\"marina\"][\"name\"](" + GAZ_BBOX + ");" +
+      "nwr[\"seamark:type\"=\"harbour\"][\"name\"](" + GAZ_BBOX + ");" +
+      "nwr[\"seamark:type\"=\"anchorage\"][\"name\"](" + GAZ_BBOX + ");" +
+      "nwr[\"place\"~\"^(island|islet)$\"][\"name\"](" + GAZ_BBOX + ");" +
+      "node[\"place\"~\"^(city|town|village)$\"][\"name\"](" + GAZ_BBOX + ");" +
+      ");out center tags;";
+    fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "data=" + encodeURIComponent(q)
+    }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
+    }).then(function (data) {
+      var seen = {}, items = [];
+      (data.elements || []).forEach(function (el) {
+        var t = el.tags || {}, lat = el.lat !== undefined ? el.lat : el.center && el.center.lat,
+            lon = el.lon !== undefined ? el.lon : el.center && el.center.lon;
+        var name = t["name:de"] && t.name && t["name:de"] !== t.name ? t["name:de"] + " (" + t.name + ")" : (t["name:de"] || t.name);
+        if (!name || lat === undefined || lon === undefined) return;
+        var typ = t.leisure === "marina" ? "m" : t["seamark:type"] === "harbour" ? "h" :
+                  t["seamark:type"] === "anchorage" ? "a" : (t.place === "island" || t.place === "islet") ? "i" : "s";
+        var key = norm(name) + "|" + lat.toFixed(2) + "|" + lon.toFixed(2);
+        if (seen[key]) return; seen[key] = 1;
+        items.push([name, +lat.toFixed(5), +lon.toFixed(5), typ]);
+      });
+      if (!items.length) throw new Error("leer");
+      gaz = { date: Date.now(), items: items };
+      store("segelanzeige-gaz", gaz);
+      if (!load("segelanzeige-gaz")) { wpMsg("Liste geladen, aber nicht dauerhaft speicherbar (Speicher voll?)."); }
+      else wpMsg("Hafenliste gespeichert: " + items.length + " Einträge. Suche geht jetzt auch offline.");
+      gazInfo();
+    }).catch(function () {
+      wpMsg("Laden fehlgeschlagen – später nochmal versuchen (der Kartendienst ist manchmal ausgelastet).");
+    }).then(function () { $("gazload").disabled = false; });
+  }
+  function gazSearch(q) {
+    if (!gaz || !gaz.items) return [];
+    var n = norm(q); if (!n) return [];
+    var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+    var hits = [];
+    gaz.items.forEach(function (it) {
+      var nn = norm(it[0]), i = nn.indexOf(n);
+      if (i < 0) return;
+      var score = (i === 0 ? 0 : 1) + (it[3] === "s" ? 0.5 : 0);   // Anfang des Namens und Häfen zuerst
+      var d = me ? distNm(me, { lat: it[1], lon: it[2] }) : 0;
+      hits.push({ it: it, score: score, d: d });
+    });
+    hits.sort(function (a, b) { return a.score - b.score || a.d - b.d; });
+    return hits.slice(0, 12);
+  }
+  function addResult(label, lat, lon, name) {
+    var b = document.createElement("button");
+    b.textContent = label;
+    b.addEventListener("click", function () {
+      setPending(lat, lon, name);
+      if (map) map.setView([lat, lon], 12);
+      $("results").innerHTML = ""; wpMsg("");
+    });
+    $("results").appendChild(b);
+  }
+
+  function search() {
+    var q = $("q").value.trim();
+    $("results").innerHTML = "";
+    if (!q) { wpMsg("Bitte einen Ort oder Koordinaten eingeben."); return; }
+    var c = parseCoords(q);
+    if (c) { wpMsg(""); setPending(c.lat, c.lon, "Koordinaten"); if (map) map.setView([c.lat, c.lon], Math.max(map.getZoom(), 11)); return; }
+    var local = gazSearch(q);
+    local.forEach(function (h) {
+      var it = h.it, me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+      addResult(it[0] + " (" + GAZ_TYPES[it[3]] + ")" + (me ? " – " + h.d.toFixed(0) + " sm" : ""), it[1], it[2], it[0]);
+    });
+    if (!navigator.onLine) {
+      wpMsg(local.length ? "Treffer aus der Offline-Liste:" :
+            gaz ? "Nichts in der Offline-Liste gefunden. Koordinaten gehen immer." :
+                  "Ohne Internet: erst die Hafenliste laden (mit Internet) oder Koordinaten eingeben.");
+      return;
+    }
+    if (local.length) {
+      wpMsg("Treffer aus der Offline-Liste:");
+      var more = document.createElement("button");
+      more.textContent = "Online weitersuchen …";
+      more.addEventListener("click", function () { $("results").innerHTML = ""; onlineSearch(q); });
+      $("results").appendChild(more);
+      return;
+    }
+    onlineSearch(q);
+  }
+
+  function onlineSearch(q) {
+    wpMsg("Suche …");
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=de" +
+              "&viewbox=3,66,31,53&q=" + encodeURIComponent(q);
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 12000);
+    fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
+    }).then(function (list) {
+      clearTimeout(to);
+      if (!list.length) { wpMsg("Nichts gefunden. Anders schreiben oder Koordinaten eingeben."); return; }
+      wpMsg("Treffer antippen:");
+      list.forEach(function (it) {
+        var b = document.createElement("button");
+        var lat = parseFloat(it.lat), lon = parseFloat(it.lon);
+        var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+        var extra = me ? " – " + distNm(me, { lat: lat, lon: lon }).toFixed(0) + " sm" : "";
+        b.textContent = it.display_name + extra;
+        b.addEventListener("click", function () {
+          var short = (it.name || it.display_name.split(",")[0]).trim();
+          setPending(lat, lon, short);
+          if (map) map.setView([lat, lon], 12);
+          $("results").innerHTML = ""; wpMsg("");
+        });
+        $("results").appendChild(b);
+      });
+    }).catch(function () {
+      clearTimeout(to);
+      wpMsg("Suche fehlgeschlagen – Internet prüfen oder Koordinaten eingeben.");
+    });
+  }
+
+  // Karte erst bei Bedarf aus dem Internet laden
+  function loadLeaflet(cb) {
+    if (window.L) return cb();
+    var css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    document.head.appendChild(css);
+    var s = document.createElement("script");
+    s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    s.onload = cb;
+    s.onerror = function () { s.remove(); wpMsg("Karte nur mit Internet verfügbar."); };
+    document.head.appendChild(s);
+  }
+  function drawWpOnMap() {
+    if (!map || !window.L) return;
+    if (mapWp) { map.removeLayer(mapWp); mapWp = null; }
+    if (wp) mapWp = L.circleMarker([wp.lat, wp.lon], { radius: 9, color: "#ff5252", weight: 3, fillOpacity: 0.4 }).addTo(map);
+  }
+  function openMap() {
+    if (map) { $("map").style.display = "block"; map.invalidateSize(); return; }
+    if (!navigator.onLine) { wpMsg("Karte nur mit Internet verfügbar."); return; }
+    wpMsg("Karte lädt …");
+    loadLeaflet(function () {
+      $("map").style.display = "block";
+      var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+      var center = me ? [me.lat, me.lon] : wp ? [wp.lat, wp.lon] : [54.45, 10.6];
+      map = L.map("map", { zoomControl: true, attributionControl: true }).setView(center, me ? 11 : 8);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
+      L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
+        { maxZoom: 18, attribution: "© OpenSeaMap" }).addTo(map);
+      if (me) mapMe = L.circleMarker([me.lat, me.lon], { radius: 7, color: "#4fc3f7", weight: 3, fillOpacity: 0.8 }).addTo(map);
+      drawWpOnMap();
+      map.on("click", function (e) { setPending(e.latlng.lat, e.latlng.lng, "Kartenpunkt"); });
+      wpMsg("Auf die Karte tippen, um ein Ziel zu wählen.");
+      setTimeout(function () { map.invalidateSize(); }, 100);
+    });
+  }
+
+  $("wpbtn").addEventListener("click", function () { gazInfo(); openWp(); });
+  $("gazload").addEventListener("click", gazLoad);
+  $("maxclear").addEventListener("click", function () {
+    if (confirm("Höchstfahrt gesamt (" + state.max.toFixed(1) + " kn) wirklich auf 0 setzen?")) { state.max = 0; save(); render(); }
+  });
+  setInterval(function () { if (rollDay()) { save(); render(); } }, 60000);
+  $("wpclose").addEventListener("click", closeWp);
+  $("qgo").addEventListener("click", search);
+  $("q").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); search(); } });
+  $("mapbtn").addEventListener("click", openMap);
+  $("here").addEventListener("click", function () {
+    var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
+    if (!me) { wpMsg("Noch keine GPS-Position – erst „GPS starten“."); return; }
+    setPending(me.lat, me.lon, "Gemerkte Position " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+  });
+  $("pendok").addEventListener("click", acceptPending);
+  $("pendno").addEventListener("click", function () {
+    pending = null; $("pend").style.display = "none";
+    if (mapPend && map) { map.removeLayer(mapPend); mapPend = null; }
+  });
+  $("wpclear").addEventListener("click", function () {
+    if (!wp) { closeWp(); return; }
+    if (confirm("Ziel „" + (wp.name || "Wegpunkt") + "“ löschen?")) {
+      wp = null; store("segelanzeige-wp", null); drawWpOnMap(); updateWp(); closeWp();
+    }
+  });
+
+  // ---------- Bedienleiste ----------
   $("go").addEventListener("click", start);
   $("night").addEventListener("click", function () {
     mode = mode === "auto" ? "night" : mode === "night" ? "day" : "auto";
@@ -256,7 +673,7 @@
   var resetArmed = 0;
   $("reset").addEventListener("click", function () {
     if (Date.now() - resetArmed < 3000) {
-      state = { dist: 0, max: 0 }; lastTrip = null; save(); render();
+      state.dist = 0; lastTrip = null; save(); render();
       $("reset").textContent = "Strecke 0"; resetArmed = 0;
     } else {
       resetArmed = Date.now(); $("reset").textContent = "Nochmal tippen";
@@ -264,8 +681,10 @@
     }
   });
 
+  window.__test = { parseCoords: parseCoords, bearing: bearing, distNm: distNm, gazSearch: gazSearch, norm: norm };
   render();
   applyLight();
+  updateWp();
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
   }
