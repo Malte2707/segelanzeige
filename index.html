@@ -463,7 +463,8 @@
   var gaz = load("segelanzeige-gaz");   // { date, items: [[name, lat, lon, typ], …] }
   function gazInfo() {
     $("gazinfo").textContent = gaz && gaz.items ?
-      "Offline-Hafenliste: " + gaz.items.length + " Einträge, Stand " + new Date(gaz.date).toLocaleDateString("de-DE") + "." :
+      "Offline-Hafenliste: " + gaz.items.length + " Einträge, Stand " + new Date(gaz.date).toLocaleDateString("de-DE") +
+      (gaz.parts && gaz.parts < GAZ_BOXES.length ? " – unvollständig (" + gaz.parts + " von " + GAZ_BOXES.length + " Gebieten)." : ".") :
       "Für die Suche ohne Internet einmal die Hafenliste laden (westliche und südliche Ostsee, etwa 1 Minute).";
     $("gazload").textContent = gaz ? "Hafenliste aktualisieren" : "Hafenliste laden";
   }
@@ -472,44 +473,92 @@
       .replace(/å/g, "aa").replace(/ø/g, "oe").replace(/æ/g, "ae")
       .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
+  // Liste in acht Teilgebieten laden (kleinere Abfragen scheitern seltener),
+  // mehrere OpenStreetMap-Server nacheinander probieren, fertige Teile behalten
+  var GAZ_BOXES = ["53.3,8.5,54.9,10.2", "53.3,10.2,54.9,11.9", "53.3,11.9,54.9,13.6", "53.3,13.6,54.9,15.3",
+                   "54.9,8.5,56.5,10.2", "54.9,10.2,56.5,11.9", "54.9,11.9,56.5,13.6", "54.9,13.6,56.5,15.3"];
+  var GAZ_FILTERS = ["nwr[\"leisure\"=\"marina\"][\"name\"]", "nwr[\"seamark:type\"=\"harbour\"][\"name\"]",
+                     "nwr[\"seamark:type\"=\"anchorage\"][\"name\"]", "nwr[\"place\"~\"^(island|islet)$\"][\"name\"]",
+                     "node[\"place\"~\"^(city|town|village)$\"][\"name\"]"];
+  var OVERPASS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                  "https://overpass-api.de/api/interpreter",
+                  "https://overpass.kumi.systems/api/interpreter",
+                  "https://overpass.private.coffee/api/interpreter"];
+  function osmToItems(elements) {
+    var items = [];
+    (elements || []).forEach(function (el) {
+      var t = el.tags || {}, lat = el.lat !== undefined ? el.lat : el.center && el.center.lat,
+          lon = el.lon !== undefined ? el.lon : el.center && el.center.lon;
+      var name = t["name:de"] && t.name && t["name:de"] !== t.name ? t["name:de"] + " (" + t.name + ")" : (t["name:de"] || t.name);
+      if (!name || lat === undefined || lon === undefined) return;
+      var typ = t.leisure === "marina" ? "m" : t["seamark:type"] === "harbour" ? "h" :
+                t["seamark:type"] === "anchorage" ? "a" : (t.place === "island" || t.place === "islet") ? "i" : "s";
+      items.push([name, +lat.toFixed(5), +lon.toFixed(5), typ]);
+    });
+    return items;
+  }
+  function dedupe(items) {
+    var seen = {}, out = [];
+    items.forEach(function (it) {
+      var key = norm(it[0]) + "|" + it[1].toFixed(2) + "|" + it[2].toFixed(2);
+      if (!seen[key]) { seen[key] = 1; out.push(it); }
+    });
+    return out;
+  }
+  function timedFetch(url, opts, ms) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (r) { clearTimeout(to); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); },
+                                 function (e) { clearTimeout(to); throw e; });
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function loadBox(box, nr) {
+    var q = "[out:json][timeout:90];(" + GAZ_FILTERS.map(function (f) { return f + "(" + box + ");"; }).join("") + ");out center tags;";
+    var attempt = 0;
+    function next() {
+      if (attempt >= OVERPASS.length) return Promise.reject(new Error("aufgegeben"));
+      var url = OVERPASS[attempt % OVERPASS.length]; attempt++;
+      wpMsg("Hafenliste: Teil " + nr + " von " + GAZ_BOXES.length + " wird geladen … (Versuch " + attempt + ")");
+      return timedFetch(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                               body: "data=" + encodeURIComponent(q) }, 100000)
+        .then(function (d) { return osmToItems(d.elements); })
+        .catch(function () { return wait(3000).then(next); });
+    }
+    return next();
+  }
   function gazLoad() {
     if (!navigator.onLine) { wpMsg("Zum Laden der Hafenliste wird Internet gebraucht."); return; }
-    wpMsg("Hafenliste wird geladen … (bis zu 1–2 Minuten)");
     $("gazload").disabled = true;
-    var q = "[out:json][timeout:90];(" +
-      "nwr[\"leisure\"=\"marina\"][\"name\"](" + GAZ_BBOX + ");" +
-      "nwr[\"seamark:type\"=\"harbour\"][\"name\"](" + GAZ_BBOX + ");" +
-      "nwr[\"seamark:type\"=\"anchorage\"][\"name\"](" + GAZ_BBOX + ");" +
-      "nwr[\"place\"~\"^(island|islet)$\"][\"name\"](" + GAZ_BBOX + ");" +
-      "node[\"place\"~\"^(city|town|village)$\"][\"name\"](" + GAZ_BBOX + ");" +
-      ");out center tags;";
-    fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "data=" + encodeURIComponent(q)
-    }).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
-    }).then(function (data) {
-      var seen = {}, items = [];
-      (data.elements || []).forEach(function (el) {
-        var t = el.tags || {}, lat = el.lat !== undefined ? el.lat : el.center && el.center.lat,
-            lon = el.lon !== undefined ? el.lon : el.center && el.center.lon;
-        var name = t["name:de"] && t.name && t["name:de"] !== t.name ? t["name:de"] + " (" + t.name + ")" : (t["name:de"] || t.name);
-        if (!name || lat === undefined || lon === undefined) return;
-        var typ = t.leisure === "marina" ? "m" : t["seamark:type"] === "harbour" ? "h" :
-                  t["seamark:type"] === "anchorage" ? "a" : (t.place === "island" || t.place === "islet") ? "i" : "s";
-        var key = norm(name) + "|" + lat.toFixed(2) + "|" + lon.toFixed(2);
-        if (seen[key]) return; seen[key] = 1;
-        items.push([name, +lat.toFixed(5), +lon.toFixed(5), typ]);
+    var parts = load("segelanzeige-gazparts") || {};       // schon geladene Teilgebiete
+    var todo = GAZ_BOXES.filter(function (b) { return !parts[b]; });
+    if (!todo.length) { parts = {}; todo = GAZ_BOXES.slice(); }   // alles da: komplett aktualisieren
+    var failed = 0;
+    var chain = Promise.resolve();
+    todo.forEach(function (box) {
+      chain = chain.then(function () {
+        return loadBox(box, GAZ_BOXES.indexOf(box) + 1).then(function (items) {
+          parts[box] = items; store("segelanzeige-gazparts", parts);
+        }, function () { failed++; });
       });
-      if (!items.length) throw new Error("leer");
-      gaz = { date: Date.now(), items: items };
-      store("segelanzeige-gaz", gaz);
-      if (!load("segelanzeige-gaz")) { wpMsg("Liste geladen, aber nicht dauerhaft speicherbar (Speicher voll?)."); }
-      else wpMsg("Hafenliste gespeichert: " + items.length + " Einträge. Suche geht jetzt auch offline.");
+    });
+    chain.then(function () {
+      var all = [], done = 0;
+      GAZ_BOXES.forEach(function (b) { if (parts[b]) { all = all.concat(parts[b]); done++; } });
+      if (all.length) {
+        gaz = { date: Date.now(), items: dedupe(all), parts: done };
+        store("segelanzeige-gaz", gaz);
+        if (!load("segelanzeige-gaz")) { wpMsg("Liste geladen, aber nicht speicherbar (Speicher voll?)."); }
+        else if (failed) wpMsg(done + " von " + GAZ_BOXES.length + " Teilen gespeichert (" + gaz.items.length +
+                               " Einträge). Die Server sind gerade überlastet – später nochmal tippen, dann wird nur der Rest geladen.");
+        else { wpMsg("Hafenliste komplett gespeichert: " + gaz.items.length + " Einträge. Suche geht jetzt auch offline.");
+               store("segelanzeige-gazparts", null); }
+      } else {
+        wpMsg("Laden fehlgeschlagen – die OpenStreetMap-Server sind gerade überlastet. Bitte später nochmal versuchen.");
+      }
       gazInfo();
-    }).catch(function () {
-      wpMsg("Laden fehlgeschlagen – später nochmal versuchen (der Kartendienst ist manchmal ausgelastet).");
-    }).then(function () { $("gazload").disabled = false; });
+      $("gazload").disabled = false;
+    });
   }
   function gazSearch(q) {
     if (!gaz || !gaz.items) return [];
