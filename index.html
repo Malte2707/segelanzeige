@@ -75,6 +75,10 @@
   #pend .btns { margin-top:8px; }
   #pend button.go { background:var(--accent); color:#000; border:none; font-weight:600; }
   #wpmsg { color:var(--warn); font-size:14px; min-height:18px; }
+  .links { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .links a { flex:1 1 auto; text-align:center; font-size:14px; padding:9px 8px; border-radius:9px; border:1px solid var(--line);
+             background:var(--panel); color:var(--accent); text-decoration:none; white-space:nowrap; }
+  #wpinfo { display:none; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:15px; line-height:1.4; }
   body.night .leaflet-container { filter:brightness(.55) sepia(1) hue-rotate(-50deg) saturate(4); }
 </style>
 </head>
@@ -160,8 +164,10 @@
   <div id="wpmsg"></div>
   <div id="results"></div>
   <div id="map"></div>
+  <div id="wpinfo"></div>
   <div id="pend">
     <div id="pendtxt"></div>
+    <div class="links" id="pendlinks"></div>
     <div class="btns">
       <button class="go" id="pendok">Als Ziel setzen</button>
       <button id="pendno">Verwerfen</button>
@@ -339,6 +345,16 @@
     $("wpeta").textContent = eta;
     $("wpline").innerHTML = line;
   }
+  // Info-Links zu einem Ort (brauchen Internet)
+  function linksHtml(p) {
+    var z = 15, out = [];
+    if (p.web) out.push('<a href="' + escapeHtml(p.web) + '" target="_blank" rel="noopener">Hafen-Website</a>');
+    out.push('<a href="https://map.openseamap.org/?zoom=' + z + '&lat=' + p.lat.toFixed(5) + '&lon=' + p.lon.toFixed(5) +
+             '" target="_blank" rel="noopener">OpenSeaMap</a>');
+    out.push('<a href="https://www.google.com/search?q=' + encodeURIComponent((p.name || "") + " Hafen Gastlieger") +
+             '" target="_blank" rel="noopener">Websuche</a>');
+    return out.join("");
+  }
   function escapeHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   // ---------- GPS ----------
@@ -427,14 +443,20 @@
   function wpMsg(t) { $("wpmsg").textContent = t || ""; }
   function openWp() {
     $("wp").classList.add("open"); wpMsg(""); $("results").innerHTML = "";
+    if (wp) {
+      $("wpinfo").innerHTML = "Aktuelles Ziel: <b>" + escapeHtml(wp.name || "Wegpunkt") + "</b><br>" +
+        ddm(wp.lat, "N", "S", 2) + "  " + ddm(wp.lon, "E", "W", 3) + '<div class="links">' + linksHtml(wp) + "</div>";
+      $("wpinfo").style.display = "block";
+    } else $("wpinfo").style.display = "none";
     if (map) setTimeout(function () { map.invalidateSize(); }, 50);
   }
   function closeWp() { $("wp").classList.remove("open"); $("q").blur(); }
-  function setPending(lat, lon, name) {
-    pending = { lat: lat, lon: lon, name: name };
+  function setPending(lat, lon, name, web) {
+    pending = { lat: lat, lon: lon, name: name, web: web || null };
     var me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
     var extra = me ? "<br>Von hier: " + deg3(bearing(me, pending)) + ", " + distNm(me, pending).toFixed(1) + " sm" : "";
     $("pendtxt").innerHTML = "<b>" + escapeHtml(name) + "</b><br>" + ddm(lat, "N", "S", 2) + "  " + ddm(lon, "E", "W", 3) + extra;
+    $("pendlinks").innerHTML = linksHtml(pending);
     $("pend").style.display = "block";
     if (map && window.L) {
       if (!mapPend) mapPend = L.circleMarker([lat, lon], { radius: 9, color: "#ffb300", weight: 3, fillOpacity: 0.3 }).addTo(map);
@@ -448,7 +470,7 @@
       var n = prompt("Name für das Ziel (optional):", "");
       if (n && n.trim()) name = n.trim();
     }
-    wp = { lat: pending.lat, lon: pending.lon, name: name };
+    wp = { lat: pending.lat, lon: pending.lon, name: name, web: pending.web };
     store("segelanzeige-wp", wp);
     pending = null; $("pend").style.display = "none";
     if (mapPend && map) { map.removeLayer(mapPend); mapPend = null; }
@@ -457,7 +479,7 @@
   }
 
   // ---------- Offline-Hafenliste (westliche und südliche Ostsee, aus OpenStreetMap) ----------
-  // Gebiet: 53,3–56,5° N, 8,5–15,3° E (Flensburg bis Bornholm, Øresund bis Oderhaff)
+  // Gebiet: 53,3–60° N, 7–15,3° E (Deutsche Küste bis Oslofjord, schwedische Westküste, Bornholm)
   var GAZ_BBOX = "53.3,8.5,56.5,15.3";
   var GAZ_TYPES = { m: "Marina", h: "Hafen", a: "Ankerplatz", i: "Insel", s: "Ort" };
   var gaz = load("segelanzeige-gaz");   // { date, items: [[name, lat, lon, typ], …] }
@@ -465,7 +487,7 @@
     $("gazinfo").textContent = gaz && gaz.items ?
       "Offline-Hafenliste: " + gaz.items.length + " Einträge, Stand " + new Date(gaz.date).toLocaleDateString("de-DE") +
       (gaz.parts && gaz.parts < GAZ_BOXES.length ? " – unvollständig (" + gaz.parts + " von " + GAZ_BOXES.length + " Gebieten)." : ".") :
-      "Für die Suche ohne Internet einmal die Hafenliste laden (westliche und südliche Ostsee, etwa 1 Minute).";
+      "Für die Suche ohne Internet einmal die Hafenliste laden (Deutsche Küste, Dänemark, Südnorwegen, schwedische Westküste bis Bornholm).";
     $("gazload").textContent = gaz ? "Hafenliste aktualisieren" : "Hafenliste laden";
   }
   function norm(s) {
@@ -473,10 +495,13 @@
       .replace(/å/g, "aa").replace(/ø/g, "oe").replace(/æ/g, "ae")
       .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
-  // Liste in acht Teilgebieten laden (kleinere Abfragen scheitern seltener),
+  // Liste in Teilgebieten laden (kleinere Abfragen scheitern seltener),
   // mehrere OpenStreetMap-Server nacheinander probieren, fertige Teile behalten
+  // Deutsche Küste, Dänemark, Skagerrak/Südnorwegen bis Oslofjord, schwedische Westküste, östlich bis Bornholm
   var GAZ_BOXES = ["53.3,8.5,54.9,10.2", "53.3,10.2,54.9,11.9", "53.3,11.9,54.9,13.6", "53.3,13.6,54.9,15.3",
-                   "54.9,8.5,56.5,10.2", "54.9,10.2,56.5,11.9", "54.9,11.9,56.5,13.6", "54.9,13.6,56.5,15.3"];
+                   "54.9,8.5,56.5,10.2", "54.9,10.2,56.5,11.9", "54.9,11.9,56.5,13.6", "54.9,13.6,56.5,15.3",
+                   "56.5,7.0,58.2,9.1", "56.5,9.1,58.2,11.2", "56.5,11.2,58.2,13.3", "56.5,13.3,58.2,15.3",
+                   "58.2,7.0,59.95,9.1", "58.2,9.1,59.95,11.2", "58.2,11.2,59.95,13.3"];
   var GAZ_FILTERS = ["nwr[\"leisure\"=\"marina\"][\"name\"]", "nwr[\"seamark:type\"=\"harbour\"][\"name\"]",
                      "nwr[\"seamark:type\"=\"anchorage\"][\"name\"]", "nwr[\"place\"~\"^(island|islet)$\"][\"name\"]",
                      "node[\"place\"~\"^(city|town|village)$\"][\"name\"]"];
@@ -493,7 +518,10 @@
       if (!name || lat === undefined || lon === undefined) return;
       var typ = t.leisure === "marina" ? "m" : t["seamark:type"] === "harbour" ? "h" :
                 t["seamark:type"] === "anchorage" ? "a" : (t.place === "island" || t.place === "islet") ? "i" : "s";
-      items.push([name, +lat.toFixed(5), +lon.toFixed(5), typ]);
+      var web = t.website || t["contact:website"];
+      var it = [name, +lat.toFixed(5), +lon.toFixed(5), typ];
+      if (web && (typ === "m" || typ === "h") && /^https?:\/\//.test(web)) it.push(web);
+      items.push(it);
     });
     return items;
   }
@@ -527,7 +555,25 @@
     }
     return next();
   }
+  // Mitgelieferte Liste (hafenliste.json liegt mit im Offline-Speicher der App)
+  function gazFromBundle() {
+    return timedFetch("hafenliste.json", {}, 20000).then(function (d) {
+      if (!d || !d.items || !d.items.length) throw new Error("leer");
+      gaz = { date: d.date, items: d.items, bundled: true };
+      store("segelanzeige-gaz", gaz);
+      gazInfo();
+      return gaz.items.length;
+    });
+  }
   function gazLoad() {
+    $("gazload").disabled = true;
+    wpMsg("Hafenliste wird geladen …");
+    gazFromBundle().then(function (n) {
+      wpMsg("Hafenliste gespeichert: " + n + " Einträge. Suche geht jetzt auch offline.");
+      $("gazload").disabled = false;
+    }, function () { $("gazload").disabled = false; gazLoadOsm(); });
+  }
+  function gazLoadOsm() {
     if (!navigator.onLine) { wpMsg("Zum Laden der Hafenliste wird Internet gebraucht."); return; }
     $("gazload").disabled = true;
     var parts = load("segelanzeige-gazparts") || {};       // schon geladene Teilgebiete
@@ -568,18 +614,18 @@
     gaz.items.forEach(function (it) {
       var nn = norm(it[0]), i = nn.indexOf(n);
       if (i < 0) return;
-      var score = (i === 0 ? 0 : 1) + (it[3] === "s" ? 0.5 : 0);   // Anfang des Namens und Häfen zuerst
+      var score = (i === 0 ? 0 : 1) + (it[3] === "s" ? 0.5 : it[3] === "i" ? 0.6 : 0);   // Anfang des Namens und Häfen zuerst
       var d = me ? distNm(me, { lat: it[1], lon: it[2] }) : 0;
       hits.push({ it: it, score: score, d: d });
     });
     hits.sort(function (a, b) { return a.score - b.score || a.d - b.d; });
     return hits.slice(0, 12);
   }
-  function addResult(label, lat, lon, name) {
+  function addResult(label, lat, lon, name, web) {
     var b = document.createElement("button");
     b.textContent = label;
     b.addEventListener("click", function () {
-      setPending(lat, lon, name);
+      setPending(lat, lon, name, web);
       if (map) map.setView([lat, lon], 12);
       $("results").innerHTML = ""; wpMsg("");
     });
@@ -595,7 +641,7 @@
     var local = gazSearch(q);
     local.forEach(function (h) {
       var it = h.it, me = last || (lastLat !== null ? { lat: lastLat, lon: lastLon } : null);
-      addResult(it[0] + " (" + GAZ_TYPES[it[3]] + ")" + (me ? " – " + h.d.toFixed(0) + " sm" : ""), it[1], it[2], it[0]);
+      addResult(it[0] + " (" + GAZ_TYPES[it[3]] + ")" + (me ? " – " + h.d.toFixed(0) + " sm" : ""), it[1], it[2], it[0], it[4]);
     });
     if (!navigator.onLine) {
       wpMsg(local.length ? "Treffer aus der Offline-Liste:" :
@@ -734,6 +780,8 @@
   render();
   applyLight();
   updateWp();
+  // Hafenliste beim ersten Start (oder wenn eine neuere mitgeliefert wird) automatisch übernehmen
+  if (!gaz || gaz.bundled || gaz.parts) gazFromBundle().catch(function () {});
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
   }

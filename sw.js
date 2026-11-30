@@ -1,9 +1,11 @@
 // Offline-Cache für die Segelanzeige
-const CACHE = "segelanzeige-v5";
+const CACHE = "segelanzeige-v6";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)
+    .then(() => c.add("./hafenliste.json").catch(() => {})))   // Hafenliste: schön, aber nicht zwingend
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
